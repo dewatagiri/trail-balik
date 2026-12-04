@@ -4,7 +4,7 @@
      Saved maps are answered from the cache, including the Range requests
      the map makes for each tile. */
 "use strict";
-var SHELL = "tb-shell-v2", MAPS = "tb-maps", FONTS = "tb-fonts";
+var SHELL = "tb-shell-v3", MAPS = "tb-maps", FONTS = "tb-fonts";
 var FILES = [
   "./", "index.html",
   "vendor/maplibre-gl.js", "vendor/maplibre-gl.css", "vendor/pmtiles.js", "vendor/protomaps-basemaps.js",

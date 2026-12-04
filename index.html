@@ -129,6 +129,21 @@ input[type=file]{display:none}
 .mon{border-top:1px solid var(--line); padding:12px 0}
 .mon h3{margin:0 0 4px; font-size:16px}
 .mon img{max-width:100%; border:1px solid var(--line); border-radius:10px; margin-top:8px}
+/* first open: where do you usually hash? */
+#where{position:fixed; inset:0; background:#fff; z-index:45; display:none; flex-direction:column; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px)}
+#where.on{display:flex}
+#where .opt{align-items:flex-start}
+#where .opt input{margin-top:2px}
+#where .opt small{display:block; font-weight:400; font-size:13px; color:var(--muted); margin-top:2px}
+#where .go{width:100%; background:var(--forest); border-color:var(--forest); color:#fff; margin-top:10px}
+#where .go:disabled{opacity:.45}
+#where .ghost{width:100%; margin-top:8px; border-width:1px; font-size:15px; min-height:46px; padding:10px}
+#where .hint{font-size:13.5px; color:var(--muted); line-height:1.45}
+#where .box{padding:10px 12px}
+#where .box p{margin:4px 0; font-size:14.5px; line-height:1.5; color:var(--ink)}
+#where .box.info{background:#eef7f1; border-color:#b9d6c4}
+/* waiting for GPS on top of the area map: a small note, not a full cover */
+#gl.on ~ #empty{inset:auto 10px 30px 10px; display:block; padding:8px 12px; font-size:13.5px; line-height:1.4; background:rgba(255,255,255,.94); border:1px solid var(--line); border-radius:10px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -187,6 +202,22 @@ input[type=file]{display:none}
     <div id="vLed" style="display:none"></div>
   </div>
 </div>
+<div id="where" role="dialog" aria-modal="true" aria-labelledby="whereH">
+  <div class="pgtop"><h2 id="whereH">Where do you usually hash?</h2></div>
+  <div class="pgbody">
+    <div id="whereA">
+      <p>Pick your area so Trail Balik opens the right map. You can change it any time in <b>More</b>.</p>
+      <div id="whereOpts"></div>
+      <button id="whereGps" class="ghost">📍 Not sure? Find my area with GPS</button>
+      <button id="whereOk" class="go" disabled>Continue</button>
+    </div>
+    <div id="whereB" style="display:none">
+      <div id="whereMsg"></div>
+      <div id="whereBtns"></div>
+      <p class="hint" id="whereGpsNote">Next, your phone will ask to share your location. Tap <b>Allow</b> (or <b>While using the app</b>) so Trail Balik can track you and show the way back.</p>
+    </div>
+  </div>
+</div>
 <div id="scrim"></div>
 
 <div id="sheet" role="dialog" aria-label="More">
@@ -199,6 +230,8 @@ input[type=file]{display:none}
   </div>
 
   <h2>Offline maps</h2>
+  <p id="homeTxt"></p>
+  <div class="row"><button id="homeBtn">Change my area</button></div>
   <p>Download your area at home on Wi-Fi. The map will then work on the trail with no signal.</p>
   <div id="mapList"></div>
   <p id="offApp"></p>
@@ -306,7 +339,9 @@ function onFix(pos){
   S.lastFix=pos.timestamp;
   S.cur={lat:c.latitude, lon:c.longitude, acc:c.accuracy, ele:(c.altitude==null?null:c.altitude), t:pos.timestamp,
          spd:(c.speed==null||isNaN(c.speed)||c.speed<0)?null:c.speed};
+  if(!S.got){ GL.follow=true; $("recenter").classList.remove("on"); }   /* first fix: jump to me even if the area map was moved */
   S.got=true;
+  if(W.open) whereFromGps();
   if(c.heading!=null && !isNaN(c.heading) && c.speed>0.6) S.gpsHead=c.heading;
   var g=$("gps");
   g.textContent="GPS ±"+Math.round(c.accuracy)+" m";
@@ -319,6 +354,7 @@ function onErr(e){
   var g=$("gps");
   g.className="chip warn";
   g.textContent = e.code===1 ? "GPS blocked, tap to retry" : "GPS: no signal";
+  if(W.open && W.gps){ W.gps=false; $("whereGps").textContent = e.code===1 ? "📍 Location is blocked. Pick your area from the list." : "📍 No GPS signal yet. Pick your area from the list."; }
   var framed=false; try{ framed=(window.self!==window.top); }catch(x){ framed=true; }
   $("empty").style.display="flex";
   $("empty").innerHTML = e.code===1
@@ -661,7 +697,11 @@ function render(){
   if(S.start) all.push(S.start);
   S.pts.forEach(function(p){all.push(p);});
   if(S.trail) S.trail.forEach(function(p){all.push(p);});
-  if(!all.length) return;
+  if(!all.length){
+    /* no GPS yet: show the map of the area the user picked */
+    if(homeArea() && glRender(all)) cv.style.visibility="hidden";
+    return;
+  }
   if(glRender(all)){ cv.style.visibility="hidden"; return; }
   cv.style.visibility="";
 
@@ -716,14 +756,16 @@ function render(){
 }
 /* ---------- offline basemap (PMTiles, falls back to the plain canvas above) ---------- */
 var AREAS=[
-  {id:"selangor-kl",     name:"Selangor & KL",   mb:28.2, bb:[100.75,2.55,101.95,3.95]},
-  {id:"negeri-sembilan", name:"Negeri Sembilan", mb:16.9, bb:[101.65,2.35,102.65,3.25]},
-  {id:"pahang-west",     name:"Pahang (west)",   mb:30.0, bb:[101.30,2.90,102.90,4.45]}
+  /* c: where the map opens before GPS has a fix (zoom 9; the saved maps are blank below zoom 8) */
+  {id:"selangor-kl",     name:"Selangor & KL",   mb:28.2, bb:[100.75,2.55,101.95,3.95], c:[101.62,3.20]},
+  {id:"negeri-sembilan", name:"Negeri Sembilan", mb:16.9, bb:[101.65,2.35,102.65,3.25], c:[102.02,2.78]},
+  {id:"pahang-west",     name:"Pahang (west)",   mb:30.0, bb:[101.30,2.90,102.90,4.45], c:[101.92,3.55]}
 ];
 var BASE=location.href.replace(/[?#].*$/,"").replace(/[^\/]*$/,"");
 var GL={follow:true, map:null, area:null, dead:false, loaded:false, proto:false, me:null, arrow:null};
+function inArea(a, p){ if(!a||!p) return false; var b=a.bb; return p.lon>=b[0]&&p.lon<=b[2]&&p.lat>=b[1]&&p.lat<=b[3]; }
 function areaFor(p){
-  for(var i=0;i<AREAS.length;i++){ var b=AREAS[i].bb; if(p.lon>=b[0]&&p.lon<=b[2]&&p.lat>=b[1]&&p.lat<=b[3]) return AREAS[i]; }
+  for(var i=0;i<AREAS.length;i++){ if(inArea(AREAS[i],p)) return AREAS[i]; }
   return null;
 }
 function fcLine(pts){ return {type:"FeatureCollection", features:(pts&&pts.length>1)?[{type:"Feature",properties:{},geometry:{type:"LineString",coordinates:pts.map(function(p){return [p.lon,p.lat];})}}]:[]}; }
@@ -790,7 +832,8 @@ function glInit(area){
 }
 function glRender(all){
   if(GL.dead) return false;
-  var ref=S.cur||S.start||all[0], area=areaFor(ref);
+  /* maps overlap at the edges (e.g. Bentong): keep the user's own area map while they are inside it */
+  var ref=S.cur||S.start||all[0], home=homeArea(), area=ref?(inArea(home,ref)?home:areaFor(ref)):home;
   if(!area){ glOff(); return false; }
   if(!GL.map){ if(!glInit(area)) return false; }
   else if(GL.area!==area){ GL.area=area; GL.key=null; GL.map.setStyle(glStyle(area)); }
@@ -804,6 +847,14 @@ function glRender(all){
     GL.key=key;
     var d=glData(), set=function(id,fc){ var s=m.getSource(id); if(s) s.setData(fc); };
     set("tbTrail",d.trail); set("tbTrack",d.track); set("tbGap",d.gaps); set("tbStart",d.start); set("tbMe",d.me);
+  }
+
+  if(!ref){
+    /* no GPS fix yet: open on the area the user picked (once, so they can pan and zoom) */
+    if(GL.homeFit!==area.id){ GL.homeFit=area.id; m.jumpTo({center:area.c, zoom:9, bearing:0}); }
+    northUi(m.getBearing());
+    if(GL.arrow._map) GL.arrow.remove();
+    return true;
   }
 
   var w=1e9,e=-1e9,s=1e9,n=-1e9;
@@ -924,7 +975,7 @@ function offAppTxt(){
   $("offApp").textContent=on ? "The app itself is saved on this phone and opens without signal." : "Open Trail Balik once with signal so the app can save itself for offline use.";
 }
 function renderMaps(){
-  offAppTxt();
+  offAppTxt(); homeUi();
   var box=$("mapList");
   if(!("caches" in window)){ box.innerHTML="<p>This browser can’t save maps for offline use.</p>"; return; }
   var here=S.cur?areaFor(S.cur):null;
@@ -936,6 +987,7 @@ function renderMaps(){
       if(busy) st="Downloading "+(DL.got/1e6).toFixed(1)+" of "+a.mb.toFixed(1)+" MB";
       else st=(have[i]?"Saved, works offline":"Not saved")+" · "+a.mb.toFixed(1)+" MB";
       if(here===a) st+=" · you are here";
+      else if(homeId()===a.id) st+=" · your area";
       var btn=busy?"Cancel":(have[i]?"Delete":"Download");
       return '<div class="trk"><div>'+esc(a.name)+'<small id="mp-'+a.id+'">'+st+'</small></div>'+
              '<button data-map="'+a.id+'" data-act="'+btn+'"'+(DL&&!busy&&!have[i]?" disabled":"")+'>'+btn+'</button></div>';
@@ -989,9 +1041,106 @@ if("serviceWorker" in navigator && location.protocol!=="file:"){
   navigator.serviceWorker.addEventListener("controllerchange", offAppTxt);
 }
 
+/* ---------- your hash area: asked on first open, can be changed in More ---------- */
+var KEY_HOME="tb:home", W={open:false, pick:null, gps:false, first:false};
+var HINT={
+  "selangor-kl":"Klang Valley, Hulu Langat, Gombak, Putrajaya",
+  "negeri-sembilan":"Seremban, Nilai, Kuala Pilah, Port Dickson",
+  "pahang-west":"Bentong, Genting, Raub, Fraser’s Hill, Temerloh"
+};
+function homeId(){ return lsGet(KEY_HOME,null); }
+function homeArea(){ var h=homeId(); for(var i=0;i<AREAS.length;i++){ if(AREAS[i].id===h) return AREAS[i]; } return null; }
+function isIOS(){ var ua=navigator.userAgent; return /iPad|iPhone|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1); }
+function homeUi(){
+  var h=homeId(), a=homeArea();
+  $("homeTxt").innerHTML = h ? "Your area: <b>"+esc(a?a.name:"somewhere else (no offline map yet)")+"</b>." : "You haven’t picked your area yet.";
+  $("homeBtn").textContent = h ? "Change my area" : "Pick my area";
+}
+function whereOpts(){
+  var list=AREAS.map(function(a){ return {id:a.id, name:a.name, sub:(HINT[a.id]||"")+" · map "+a.mb.toFixed(0)+" MB"}; });
+  list.push({id:"other", name:"Somewhere else / outstation", sub:"No offline map there yet. GPS tracking and the way back still work."});
+  $("whereOpts").innerHTML=list.map(function(o){
+    var sel=W.pick===o.id;
+    return '<label class="opt'+(sel?' sel':'')+'"><input type="radio" name="where" value="'+o.id+'"'+(sel?' checked':'')+'><span>'+esc(o.name)+'<small>'+esc(o.sub)+'</small></span></label>';
+  }).join("");
+  $("whereOk").disabled=!W.pick;
+}
+function whereOpen(first){
+  W.open=true; W.first=!!first; W.gps=false; W.pick=homeId();
+  if(!W.pick && S.cur){ var a=areaFor(S.cur); W.pick=a?a.id:"other"; }
+  $("whereA").style.display=""; $("whereB").style.display="none";
+  $("whereGps").textContent="📍 Not sure? Find my area with GPS";
+  whereOpts();
+  $("where").classList.add("on");
+}
+function whereClose(){
+  W.open=false; W.gps=false;
+  $("where").classList.remove("on");
+  if(watchId==null) watch();                   /* first open: ask for GPS only after they know why */
+  homeUi(); ui();
+}
+/* GPS answered while the question is open: suggest the area, unless they already chose one */
+function whereFromGps(){
+  if(!S.cur || (!W.gps && W.pick)) return;
+  var a=areaFor(S.cur);
+  W.pick=a?a.id:"other";
+  if(W.gps){ W.gps=false; $("whereGps").textContent="📍 Found you: "+(a?a.name:"outside the mapped areas"); }
+  whereOpts();
+}
+$("whereOpts").addEventListener("change", function(e){ if(e.target && e.target.name==="where"){ W.pick=e.target.value; whereOpts(); } });
+$("whereGps").addEventListener("click", function(){
+  W.gps=true; $("whereGps").textContent="📍 Looking for GPS…";
+  if(S.cur) whereFromGps(); else watch();
+});
+function whereStep2(html, btns){
+  $("whereMsg").innerHTML='<div class="box info">'+html+'</div>';
+  $("whereBtns").innerHTML=btns.map(function(b,i){ return '<button data-w="'+b[0]+'" class="'+(i===0?"go":"ghost")+'">'+b[1]+'</button>'; }).join("");
+  $("whereGpsNote").style.display = watchId==null ? "" : "none";
+  $("whereA").style.display="none"; $("whereB").style.display="";
+}
+$("whereOk").addEventListener("click", function(){
+  if(!W.pick) return;
+  lsSet(KEY_HOME, W.pick);
+  GL.homeFit=null; draw();
+  var a=homeArea();
+  if(!a){
+    whereStep2("<p><b>No offline map for that area yet.</b></p><p>Trail Balik still records your track, shows the way back to your start and sends your 📍 Location. Your track shows on a plain background.</p>", [["done","Done"]]);
+    return;
+  }
+  if(!("caches" in window)){
+    whereStep2("<p><b>"+esc(a.name)+" map is set.</b></p><p>This browser can’t save maps, so the map shows only when you have signal.</p>", [["done","Done"]]);
+    return;
+  }
+  caches.open(MAPS).then(function(c){ return c.match(mapUrl(a)); }).then(function(r){
+    if(r){
+      whereStep2("<p><b>The "+esc(a.name)+" map is already saved on this phone.</b> It works with no signal.</p>", [["done","Done"]]);
+    } else if(isIOS() && !installed()){
+      whereStep2("<p><b>One step first on iPhone.</b> Add Trail Balik to your home screen, then open it from the new icon and save the "+esc(a.name)+" map there ("+a.mb.toFixed(1)+" MB).</p><p>Safari and the home screen icon keep separate copies, so a map saved here won’t show in the icon.</p>", [["howto","Show me how"],["done","Later"]]);
+    } else {
+      whereStep2("<p><b>Save the "+esc(a.name)+" map on this phone?</b> "+a.mb.toFixed(1)+" MB. Best done now on Wi-Fi.</p><p>Then the map works in the jungle with no signal. Without it, the map needs signal.</p>", [["save","Save map now"],["done","Later"]]);
+    }
+  }).catch(function(){
+    whereStep2("<p><b>"+esc(a.name)+" map is set.</b> You can save it for offline use in More.</p>", [["done","Done"]]);
+  });
+});
+$("whereBtns").addEventListener("click", function(e){
+  var b=e.target.closest("button[data-w]"); if(!b) return;
+  var act=b.getAttribute("data-w"), a=homeArea();
+  whereClose();
+  if(act==="save" && a){ dlMap(a); toast("Saving the "+a.name+" map. Progress is in More."); }
+  else if(act==="howto"){ openSheet(); $("a2hs").click(); }
+});
+$("homeBtn").addEventListener("click", function(){ closeSheet(); whereOpen(false); });
+/* if GPS is already allowed, start it now so it can suggest the area */
+function watchIfAllowed(){
+  try{ navigator.permissions.query({name:"geolocation"}).then(function(p){ if(p.state==="granted") watch(); }).catch(function(){}); }catch(e){}
+}
+
 /* ---------- go ---------- */
 recoverDraft();
-watch();
+if(homeId()==null && !S.rec){ whereOpen(true); watchIfAllowed(); }
+else watch();
+homeUi();
 ui();
 })();
 </script>
