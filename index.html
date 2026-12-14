@@ -50,7 +50,7 @@ h1{font-size:20px; font-weight:800; margin:0; letter-spacing:-.01em}
 #banner.info{display:block; background:#fff7e2; color:#8a5a00}
 #recTip{display:none; width:auto; min-height:0; margin:8px 14px 0; padding:7px 12px; border-radius:10px; border:1px solid #f0c27a; background:#fff7e2; color:#8a5a00; font-size:13px; font-weight:600; text-align:left; line-height:1.35}
 #recTip.on{display:block}
-#recTip span{float:right; margin-left:8px; font-weight:800}
+#recTip span[aria-hidden]{float:right; margin-left:8px; font-weight:800}
 .mapwrap{position:relative; flex:1; min-height:0; margin:8px 14px; border:1px solid var(--line); border-radius:14px; overflow:hidden; background:#fff}
 canvas{position:absolute; inset:0; width:100%; height:100%; display:block}
 #gl{position:absolute; inset:0; display:none}
@@ -78,6 +78,10 @@ button:focus-visible,.btn:focus-visible{outline:3px solid var(--trail); outline-
 #rec.stop{background:var(--alert); border-color:var(--alert)}
 #share{flex:1.3}
 #dim{flex:1}
+/* Android app vs web: each shows only its own notes */
+html:not(.native) .app-only{display:none!important}
+.native .web-only,.native #dim{display:none!important}
+#empty button{pointer-events:auto; margin-top:12px; padding:10px 14px; font-size:15px}
 #more{flex:.9}
 #toast{position:fixed; left:50%; bottom:calc(92px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 14px; border-radius:10px; font-size:14px; font-weight:600; opacity:0; pointer-events:none; transition:opacity .2s; max-width:88%; text-align:center; z-index:30}
 #toast.show{opacity:1}
@@ -161,7 +165,7 @@ input[type=file]{display:none}
   <div class="stat"><b id="sPace">–</b><span>min/km</span></div>
 </div>
 
-<button id="recTip" aria-label="Recording tip. Tap to hide.">📱 Keep Trail Balik on screen while recording. Don’t switch apps or lock the phone. Tap <b>Dim</b> to save battery.<span aria-hidden="true">✕</span></button>
+<button id="recTip" aria-label="Recording tip. Tap to hide."><span aria-hidden="true">✕</span><i class="web-only" style="font-style:normal">📱 Keep Trail Balik on screen while recording. Don’t switch apps or lock the phone. Tap <b>Dim</b> to save battery.</i><i class="app-only" style="font-style:normal">🔒 You can lock the phone now. Trail Balik keeps recording. Look for the notice at the top of the screen.</i></button>
 <div id="banner"></div>
 
 <div class="mapwrap">
@@ -232,10 +236,11 @@ input[type=file]{display:none}
   <h2>Offline maps</h2>
   <p id="homeTxt"></p>
   <div class="row"><button id="homeBtn">Change my area</button></div>
-  <p>Download your area at home on Wi-Fi. The map will then work on the trail with no signal.</p>
+  <p class="web-only">Download your area at home on Wi-Fi. The map will then work on the trail with no signal.</p>
+  <p class="app-only">All three maps come inside this app. They work with no signal. Nothing to download.</p>
   <div id="mapList"></div>
   <p id="offApp"></p>
-  <p>iPhone: add Trail Balik to your home screen. Otherwise Safari may delete saved maps if you don’t open the app for 7 days.</p>
+  <p class="web-only">iPhone: add Trail Balik to your home screen. Otherwise Safari may delete saved maps if you don’t open the app for 7 days.</p>
 
   <h2>Saved tracks</h2>
   <p>Tap a track’s name to rename it.</p>
@@ -245,17 +250,29 @@ input[type=file]{display:none}
   <p>Free to use. If it helped you, you can donate. Half goes to a cause you choose.</p>
   <div class="row"><button id="supportBtn">Support Trail Balik</button></div>
 
+  <div class="web-only">
   <h2>Add to home screen</h2>
   <p id="a2hsTxt">Open it like an app from its own icon. Do this before downloading offline maps.</p>
   <div class="row"><button id="a2hs">Add to home screen</button></div>
   <p id="a2hsHelp" style="display:none"></p>
+  </div>
 
   <h2>Share Trail Balik</h2>
   <p>Send the app to your hash group or friends. (To send where you are right now, use 📍 Location on the main screen.)</p>
   <div class="row"><button id="shareApp">Share this app</button></div>
 
   <h2>Please note</h2>
-  <div class="box warn">
+  <div class="box warn app-only">
+    <h3>🔒 Recording with the screen off</h3>
+    <ul>
+      <li>Tap <b>Record</b>, then lock the phone and put it in your pocket. Trail Balik keeps recording.</li>
+      <li>While it records, a <b>Trail Balik is recording</b> notice stays in the notification bar. Stop the recording in the app and the notice goes away.</li>
+      <li>Some phones (Xiaomi, Redmi, Oppo, Vivo, Realme, Huawei, Honor) close apps to save battery. If your track shows <b>dotted grey lines</b> in open areas, tap the button below, go to <b>Battery</b> and choose <b>No restrictions</b> (or <b>Unrestricted</b>).</li>
+      <li>Any stretch it missed shows as a <b>dotted grey line</b>, counted as a straight line.</li>
+    </ul>
+    <div class="row"><button id="appSettings">Open phone settings for Trail Balik</button></div>
+  </div>
+  <div class="box warn web-only">
     <h3>⚠️ Tracking stops when the screen is off</h3>
     <ul>
       <li>Trail Balik is a <b>web app</b>: it runs inside your browser (Chrome or Safari). That keeps it light: no app store, no install, about 1 MB plus the maps you choose, and it works on almost any phone.</li>
@@ -282,10 +299,24 @@ input[type=file]{display:none}
 <script src="vendor/maplibre-gl.js"></script>
 <script src="vendor/pmtiles.js"></script>
 <script src="vendor/protomaps-basemaps.js"></script>
+<script src="vendor/capacitor.js"></script>
 <script>
 (function(){
 "use strict";
 var $ = function(id){return document.getElementById(id)};
+/* Android app (Capacitor): GPS keeps running with the screen locked. The web version never enters these branches. */
+var NATIVE=false, NP={};
+try{
+  if(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.registerPlugin){
+    NP.geo=Capacitor.registerPlugin("BackgroundGeolocation");
+    NP.fs=Capacitor.registerPlugin("Filesystem");
+    NP.share=Capacitor.registerPlugin("Share");
+    NP.tb=Capacitor.registerPlugin("TBNative");
+    NATIVE=true;
+  }
+}catch(e){ NATIVE=false; }
+if(NATIVE) document.documentElement.classList.add("native");
+function noop(){}
 var S = {rec:false, pts:[], trail:null, cur:null, start:null, t0:0, dist:0, climb:0, lastEle:null,
          compass:null, gpsHead:null, off:false, got:false, lastFix:0, gapNext:false};
 var KEY_TRK = "tb:tracks", KEY_DRAFT = "tb:draft";
@@ -355,8 +386,15 @@ function onErr(e){
   g.className="chip warn";
   g.textContent = e.code===1 ? "GPS blocked, tap to retry" : "GPS: no signal";
   if(W.open && W.gps){ W.gps=false; $("whereGps").textContent = e.code===1 ? "📍 Location is blocked. Pick your area from the list." : "📍 No GPS signal yet. Pick your area from the list."; }
-  var framed=false; try{ framed=(window.self!==window.top); }catch(x){ framed=true; }
   $("empty").style.display="flex";
+  if(NATIVE){
+    $("empty").innerHTML = e.code===1
+      ? (e.off ? "Location is turned off on this phone.<br><br>Swipe down from the top and turn on <b>Location</b>, then tap the GPS label to retry."
+               : "Trail Balik needs your location to record.<br><br>Tap the button, go to <b>Permissions</b>, <b>Location</b>, and choose <b>Allow only while using the app</b>.<br><button id=\"gpsSet\">Open phone settings</button>")
+      : "No GPS signal yet.<br>Move to an open spot away from thick tree cover.";
+    return;
+  }
+  var framed=false; try{ framed=(window.self!==window.top); }catch(x){ framed=true; }
   $("empty").innerHTML = e.code===1
     ? (framed
       ? "Location is blocked inside this preview.<br><br>Open the link directly in Chrome or Safari, not inside Claude."
@@ -364,7 +402,30 @@ function onErr(e){
     : "No GPS signal yet.<br>Move to an open spot away from thick tree cover.";
 }
 var watchId=null;
+/* Android app: one GPS watcher at a time. While recording it carries the "Trail Balik is recording"
+   notice, which lets Android keep GPS on with the screen locked. */
+var NW={id:null, bg:null, gen:0};
+function nativeFix(loc, err){
+  if(err){ onErr({code: err.code==="NOT_AUTHORIZED" ? 1 : 2, off: /disabled/i.test(err.message||"")}); return; }
+  if(!loc) return;
+  onFix({timestamp: loc.time||Date.now(), coords:{latitude:loc.latitude, longitude:loc.longitude, accuracy:loc.accuracy,
+         altitude:loc.altitude, heading:loc.bearing, speed:loc.speed}});
+}
+function nativeWatch(force){
+  var bg=!!S.rec;
+  if(!force && NW.id!=null && NW.bg===bg) return;
+  var gen=++NW.gen, old=NW.id;
+  NW.bg=bg;
+  var opts={requestPermissions:true, stale:false, distanceFilter:0};
+  if(bg){ opts.backgroundTitle="Trail Balik is recording"; opts.backgroundMessage="Your track is being saved. Tap to open."; }
+  NP.geo.addWatcher(opts, nativeFix).then(function(id){
+    if(gen!==NW.gen){ NP.geo.removeWatcher({id:id}).catch(noop); return; }   /* a newer request took over */
+    NW.id=id; watchId=id;
+    if(old!=null) NP.geo.removeWatcher({id:old}).catch(noop);              /* swap only after the new one is on */
+  }).catch(function(){ if(gen===NW.gen) onErr({code:2}); });
+}
 function watch(){
+  if(NATIVE){ nativeWatch(true); return; }
   if(!navigator.geolocation){ $("gps").textContent="GPS not supported"; return; }
   /* restart cleanly: some phones never resume a watch after the app was in the background */
   if(watchId!=null){ try{ navigator.geolocation.clearWatch(watchId); }catch(e){} }
@@ -430,13 +491,14 @@ function enableCompass(){
 
 /* ---------- record ---------- */
 var wake=null;
-function keepAwake(){ try{ if(navigator.wakeLock) navigator.wakeLock.request("screen").then(function(w){wake=w;}).catch(function(){}); }catch(e){} }
+function keepAwake(){ if(NATIVE) return; try{ if(navigator.wakeLock) navigator.wakeLock.request("screen").then(function(w){wake=w;}).catch(function(){}); }catch(e){} }
 function releaseAwake(){ try{ if(wake){wake.release(); wake=null;} }catch(e){} }
 var hiddenAt=0;
 document.addEventListener("visibilitychange", function(){
   if(document.visibilityState==="hidden"){ if(S.rec){ hiddenAt=Date.now(); saveDraft(); } }
   else {
     if(S.rec || darkOn()) keepAwake();
+    if(NATIVE){ nativeWatch(!S.rec); hiddenAt=0; pending=false; draw(); return; }   /* app kept recording while locked */
     watch();
     if(hiddenAt && S.rec){
       var gap=Date.now()-hiddenAt;
@@ -456,6 +518,11 @@ function startRec(){
   else toast("Waiting for GPS fix. Start point will be set at your first fix.");
   tipHidden=false;
   saveDraft(); keepAwake(); ui();
+  if(NATIVE){
+    nativeWatch();
+    /* Android 13+: ask once to show the recording notice. Recording works either way. */
+    if(!lsGet("tb:askedNotif",false)){ lsSet("tb:askedNotif",true); NP.tb.askNotifications().catch(noop); }
+  }
 }
 function askName(def){
   var n=null; try{ n=prompt("Name this track", def); }catch(e){}
@@ -477,6 +544,7 @@ function stopRec(){
     toast("Saved: "+name+(dropped?" (oldest track removed, max 30)":""));
   } else toast("Track too short, not saved.");
   S.rec=false; releaseAwake(); lsDel(KEY_DRAFT);
+  if(NATIVE) nativeWatch();                   /* drop the recording notice */
   ui();
 }
 function saveDraft(){
@@ -500,6 +568,7 @@ $("share").addEventListener("click", function(){
   if(!S.cur){ toast("No GPS fix yet."); return; }
   var c=S.cur;
   var msg="I’m here: "+c.lat.toFixed(5)+", "+c.lon.toFixed(5)+" (±"+Math.round(c.acc)+" m)\nhttps://maps.google.com/?q="+c.lat.toFixed(6)+","+c.lon.toFixed(6);
+  if(NATIVE){ NP.share.share({text:msg, dialogTitle:"Send my location"}).catch(noop); return; }
   try{ if(navigator.clipboard) navigator.clipboard.writeText(msg).catch(function(){}); }catch(e){}
   var w=window.open("https://wa.me/?text="+encodeURIComponent(msg), "_blank");
   if(!w) toast("Location copied. Paste it in WhatsApp.");
@@ -507,6 +576,7 @@ $("share").addEventListener("click", function(){
 
 $("shareApp").addEventListener("click", function(){
   var url="https://dewatagiri.github.io/trail-balik/", txt="Trail Balik: free trail map that works with no signal, and shows the way back to start.";
+  if(NATIVE){ NP.share.share({title:"Trail Balik", text:txt, url:url, dialogTitle:"Share Trail Balik"}).catch(noop); return; }
   if(navigator.share){ navigator.share({title:"Trail Balik", text:txt, url:url}).catch(function(){}); return; }
   try{ if(navigator.clipboard) navigator.clipboard.writeText(txt+" "+url).catch(function(){}); }catch(e){}
   var w=window.open("https://wa.me/?text="+encodeURIComponent(txt+" "+url), "_blank");
@@ -549,6 +619,12 @@ $("clearTrail").addEventListener("click", function(){ S.trail=null; banner(null)
 function exportTrack(i){
   var tr=lsGet(KEY_TRK,[])[i]; if(!tr) return;
   var gpx=toGPX(tr), fname=tr.name.replace(/[^\w]+/g,"_")+".gpx";
+  if(NATIVE){
+    NP.fs.writeFile({path:fname, data:gpx, directory:"CACHE", encoding:"utf8"}).then(function(r){
+      return NP.share.share({title:tr.name, files:[r.uri], dialogTitle:"Save or send the GPX file"});
+    }).catch(function(e){ if(!/cancel/i.test(String(e&&e.message))) toast("Could not export the GPX file."); });
+    return;
+  }
   try{
     var file=new File([gpx], fname, {type:"application/gpx+xml"});
     if(navigator.canShare && navigator.canShare({files:[file]})){
@@ -782,6 +858,17 @@ function fcTrack(pts){
   return {solid:fc(solid), gaps:fc(gaps)};
 }
 function glData(){ var t=fcTrack(S.pts); return {trail:fcLine(S.trail), track:t.solid, gaps:t.gaps, start:fcPt(S.start), me:fcPt(S.cur)}; }
+/* Android app: maps ship inside the app. Read each file once, then cut tiles from memory. */
+function nativeMap(url){
+  if(!NATIVE || !GL.protocol || GL.protocol.get(url)) return url;
+  var file=null;
+  function load(){ if(!file) file=fetch(url).then(function(r){ if(!r.ok) throw new Error("map "+r.status); return r.blob(); }); return file; }
+  GL.protocol.add(new pmtiles.PMTiles({
+    getKey:function(){ return url; },
+    getBytes:function(off, len){ return load().then(function(b){ return b.slice(off, off+len).arrayBuffer(); }).then(function(d){ return {data:d}; }); }
+  }));
+  return url;
+}
 function glStyle(area){
   var d=glData();
   var base=protomapsBasemaps.layers("protomaps", protomapsBasemaps.namedFlavor("light"), {lang:"en"});
@@ -790,7 +877,7 @@ function glStyle(area){
     glyphs:BASE+"glyphs/{fontstack}/{range}.pbf",
     sprite:BASE+"sprites/light",
     sources:{
-      protomaps:{type:"vector", url:"pmtiles://"+BASE+"maps/"+area.id+".pmtiles", maxzoom:14, attribution:"&copy; OpenStreetMap contributors &middot; Protomaps"},
+      protomaps:{type:"vector", url:"pmtiles://"+nativeMap(BASE+"maps/"+area.id+".pmtiles"), maxzoom:14, attribution:"&copy; OpenStreetMap contributors &middot; Protomaps"},
       tbTrail:{type:"geojson", data:d.trail}, tbTrack:{type:"geojson", data:d.track}, tbGap:{type:"geojson", data:d.gaps},
       tbStart:{type:"geojson", data:d.start}, tbMe:{type:"geojson", data:d.me}
     },
@@ -815,7 +902,7 @@ $("recenter").addEventListener("click", function(){ GL.follow=true; $("recenter"
 function glInit(area){
   if(!(window.maplibregl&&window.pmtiles&&window.protomapsBasemaps)) return false;
   try{
-    if(!GL.proto){ maplibregl.addProtocol("pmtiles", new pmtiles.Protocol().tile); GL.proto=true; }
+    if(!GL.proto){ GL.protocol=new pmtiles.Protocol(); maplibregl.addProtocol("pmtiles", GL.protocol.tile); GL.proto=true; }
     GL.map=new maplibregl.Map({container:"gl", style:glStyle(area), dragRotate:false, pitchWithRotate:false, fadeDuration:0, attributionControl:{compact:true}});
     GL.map.addControl(new maplibregl.ScaleControl({maxWidth:110, unit:"metric"}), "bottom-left");
     GL.map.touchZoomRotate.disableRotation(); GL.map.touchPitch.disable();
@@ -971,6 +1058,7 @@ var MAPS="tb-maps", DL=null;
 function mapUrl(a){ return BASE+"maps/"+a.id+".pmtiles"; }
 function swTell(){ try{ if(navigator.serviceWorker&&navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({type:"maps-changed"}); }catch(e){} }
 function offAppTxt(){
+  if(NATIVE){ $("offApp").textContent="The app and its maps are on this phone. Everything works with no signal."; return; }
   var on=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);
   $("offApp").textContent=on ? "The app itself is saved on this phone and opens without signal." : "Open Trail Balik once with signal so the app can save itself for offline use.";
 }
@@ -979,6 +1067,13 @@ function renderMaps(){
   var box=$("mapList");
   if(!("caches" in window)){ box.innerHTML="<p>This browser can’t save maps for offline use.</p>"; return; }
   var here=S.cur?areaFor(S.cur):null;
+  if(NATIVE){
+    box.innerHTML=AREAS.map(function(a){
+      var st="In the app, works offline"+(here===a?" · you are here":(homeId()===a.id?" · your area":""));
+      return '<div class="trk"><div>'+esc(a.name)+'<small>'+st+'</small></div></div>';
+    }).join("");
+    return;
+  }
   caches.open(MAPS).then(function(c){
     return Promise.all(AREAS.map(function(a){ return c.match(mapUrl(a)).then(function(r){ return !!r; }); }));
   }).then(function(have){
@@ -1036,7 +1131,8 @@ $("mapList").addEventListener("click", function(e){
   else if(act==="Cancel"&&DL) DL.ctl.abort();
   else if(act==="Delete"&&confirm("Delete the saved "+a.name+" map? You’ll need signal to see it again.")) delMap(a);
 });
-if("serviceWorker" in navigator && location.protocol!=="file:"){
+/* the Android app carries its own files, so it skips the offline helper */
+if(!NATIVE && "serviceWorker" in navigator && location.protocol!=="file:"){
   navigator.serviceWorker.register("sw.js").catch(function(){});
   navigator.serviceWorker.addEventListener("controllerchange", offAppTxt);
 }
@@ -1107,6 +1203,10 @@ $("whereOk").addEventListener("click", function(){
     whereStep2("<p><b>No offline map for that area yet.</b></p><p>Trail Balik still records your track, shows the way back to your start and sends your 📍 Location. Your track shows on a plain background.</p>", [["done","Done"]]);
     return;
   }
+  if(NATIVE){
+    whereStep2("<p><b>The "+esc(a.name)+" map is in the app.</b> It works with no signal.</p>", [["done","Done"]]);
+    return;
+  }
   if(!("caches" in window)){
     whereStep2("<p><b>"+esc(a.name)+" map is set.</b></p><p>This browser can’t save maps, so the map shows only when you have signal.</p>", [["done","Done"]]);
     return;
@@ -1134,6 +1234,12 @@ $("homeBtn").addEventListener("click", function(){ closeSheet(); whereOpen(false
 /* if GPS is already allowed, start it now so it can suggest the area */
 function watchIfAllowed(){
   try{ navigator.permissions.query({name:"geolocation"}).then(function(p){ if(p.state==="granted") watch(); }).catch(function(){}); }catch(e){}
+}
+
+/* ---------- Android app: phone settings shortcuts ---------- */
+if(NATIVE){
+  $("appSettings").addEventListener("click", function(){ NP.geo.openSettings().catch(noop); });
+  $("empty").addEventListener("click", function(e){ if(e.target && e.target.id==="gpsSet") NP.geo.openSettings().catch(noop); });
 }
 
 /* ---------- go ---------- */

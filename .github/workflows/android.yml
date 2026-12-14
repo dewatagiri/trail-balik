@@ -1,0 +1,63 @@
+# Builds the Trail Balik Android test app (APK) on GitHub's machines.
+# Every push to the android-app branch makes a new APK and puts it at one fixed download link:
+# https://github.com/dewatagiri/trail-balik/releases/download/android-test/TrailBalik-test.apk
+name: Android test APK
+
+on:
+  push:
+    branches: [android-app]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install app packages
+        run: npm ci
+
+      - name: Copy the web app into the Android project
+        run: npm run sync
+
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk TrailBalik-test.apk
+
+      - name: Keep a copy with this build
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrailBalik-test-${{ github.run_number }}
+          path: TrailBalik-test.apk
+
+      - name: Put it on the fixed download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-test --yes --cleanup-tag || true
+          gh release create android-test TrailBalik-test.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Trail Balik Android test build ${{ github.run_number }}" \
+            --notes "Test build ${{ github.run_number }} for a few hashers. Records with the screen locked. Not on the Play Store yet. Install: open this file on an Android phone and allow installing from this source when asked."

@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Trail Balik</string>
+    <string name="title_activity_main">Trail Balik</string>
+    <string name="package_name">io.github.dewatagiri.trailbalik</string>
+    <string name="custom_url_scheme">io.github.dewatagiri.trailbalik</string>
+
+    <!-- The "recording" notice shown while a track is being recorded with the screen off. -->
+    <string name="capacitor_background_geolocation_notification_channel_name">Trail recording</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_tracking</string>
+    <string name="capacitor_background_geolocation_notification_color">#1D5C3A</string>
+</resources>
